@@ -4,16 +4,21 @@ Plus feature endpoints exposing cross-module business logic.
 
 from collections import Counter
 from contextlib import closing
+import logging
 from math import log, sqrt
-import os
-from pathlib import Path
 import re
-import sqlite3
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app import triage_db
+
+logger = logging.getLogger("triage")
+
 router = APIRouter(prefix="/api/triage", tags=["反馈分拣"])
+
+# 兼容早期直接使用 ``_connect()`` 的本地脚本/测试：现在统一走带迁移的仓库连接。
+_connect = triage_db.connect
 
 # 示例分类数据
 SAMPLES = {
@@ -58,15 +63,21 @@ class Review(BaseModel):
     label: str
 
 
-def _connect():
-    path = Path(os.environ.get("TRIAGE_DB", "runtime/triage.sqlite3"))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=10)
-    db.row_factory = sqlite3.Row
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, text TEXT NOT NULL, suggested TEXT, score REAL, example TEXT, reviewed TEXT)"
-    )
-    return db
+def _referral_map() -> dict[int, dict]:
+    """来源反馈 id -> 转介摘要，供首页列表显示接收号。"""
+    try:
+        from app.services.referral import ReferralService
+
+        service = ReferralService()
+        return {
+            int(row.get("来源反馈id", -1)): service.summary_for_feedback(
+                int(row["来源反馈id"])
+            )
+            for row in service.list_receipts()
+        }
+    except Exception:  # noqa: BLE001 - 转介台账不可用不应影响首页反馈列表
+        logger.exception("读取转介回执摘要失败")
+        return {}
 
 
 def _tokens(text):
@@ -114,7 +125,7 @@ def predict(item: Input):
     text = item.text.strip()
     if len(text) < 2:
         raise HTTPException(422, "请至少输入两个字符")
-    with closing(_connect()) as db, db:
+    with closing(triage_db.connect()) as db:
         base = [(k, s) for k, samples in SAMPLES.items() for s in samples]
         corpus = {sample: label for label, sample in base}
         for row in db.execute(
@@ -122,42 +133,43 @@ def predict(item: Input):
         ):
             corpus[row["text"]] = row["reviewed"]
         label, score, source = _classify(text, [(k, s) for s, k in corpus.items()])
-        cursor = db.execute(
-            "INSERT INTO feedback(text,suggested,score,example) VALUES(?,?,?,?)",
-            (text, label, score, source),
-        )
-        return dict(
-            id=cursor.lastrowid,
-            text=text,
-            suggested=label,
-            score=score,
-            example=source,
-            reviewed=None,
-        )
+    return triage_db.create_feedback(text, label, score, source)
 
 
 @router.get("/recent")
 def recent():
-    with closing(_connect()) as db:
-        return {
-            "labels": list(SAMPLES),
-            "items": [
-                dict(r)
-                for r in db.execute("SELECT * FROM feedback ORDER BY id DESC LIMIT 25")
-            ],
-        }
+    items = triage_db.list_feedback(limit=25)
+    referral_map = _referral_map()
+    for item in items:
+        item["referral"] = referral_map.get(int(item["id"]))
+    return {
+        "labels": list(SAMPLES),
+        "items": items,
+    }
 
 
 @router.post("/{item_id}/review")
 def review(item_id: int, item: Review):
     if item.label not in SAMPLES:
         raise HTTPException(422, "未知主题")
-    with closing(_connect()) as db, db:
-        if not db.execute(
-            "UPDATE feedback SET reviewed=? WHERE id=?", (item.label, item_id)
-        ).rowcount:
-            raise HTTPException(404, "反馈不存在")
-        return dict(id=item_id, reviewed=item.label)
+    record = triage_db.save_review(item_id, item.label)
+    if record is None:
+        raise HTTPException(404, "反馈不存在")
+
+    # 若该反馈已经发出过转介，首页更正立即同步到工作台回执，
+    # 保证「原始预测与更正到达先后不同」时台账也能追上。
+    referral_summary = None
+    try:
+        from app.services.referral import ReferralService
+
+        service = ReferralService()
+        receipt = service.sync_from_feedback(item_id, reason="首页保存人工复核")
+        if receipt is not None:
+            referral_summary = service.summary_for_feedback(item_id)
+    except Exception:  # noqa: BLE001 - 复核保存本身已成功，同步失败可在工作台手动同步
+        logger.exception("首页复核标签同步转介回执失败 feedback=%s", item_id)
+
+    return dict(id=item_id, reviewed=item.label, referral=referral_summary)
 
 
 # ---- Feature endpoints exposing cross-module business logic ----

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.triage_feature import router as feature_router, router_feature
+from app.routers.referral import router as referral_router
 from app.config import settings
 from app.routers import ROUTERS
 from app.store import store
@@ -39,5 +40,7 @@ def overview() -> dict[str, object]:
 # 否则固定路径会被动态路径抢先匹配。
 app.include_router(feature_router)
 app.include_router(router_feature)
+# 分拣转介回执的 /api/triage/referrals 等固定路径同样要先于 /api/{module}。
+app.include_router(referral_router)
 for module in ROUTERS:
     app.include_router(module.router)

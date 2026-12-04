@@ -38,9 +38,12 @@ class Store:
             token = self.active.set((db, module, records))
             try:
                 yield
+                # UPSERT：种子模块在初始化时已写入；运行期新增的台账模块
+                # （如分拣转介回执）此前没有 modules 行，纯 UPDATE 会丢数据。
                 db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
+                    "INSERT INTO modules (name, records) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
                 )
             finally:
                 self.active.reset(token)

@@ -20,6 +20,7 @@ from app.services.quality import QualityService
 from app.services.knowledge import KnowledgeService
 from app.services.label_tool import LabelToolService
 from app.services.threshold import ThresholdService
+from app.services.referral import ReferralService
 
 SERVICES: dict[str, BaseModuleService] = {
     "inquiry": InquiryService(),
@@ -40,7 +41,13 @@ SERVICES: dict[str, BaseModuleService] = {
     "knowledge": KnowledgeService(),
     "label_tool": LabelToolService(),
     "threshold": ThresholdService(),
+    # 分拣转介回执：运行期台账模块 triage_referral 的资源入口。
+    "referral": ReferralService(),
 }
+
+# 兼容不同入口对回执模块 key 的称呼，都分派到同一张台账。
+for _alias in ("triage_referral", "referral_receipt", "referral_receipts"):
+    SERVICES[_alias] = SERVICES["referral"]
 
 
 def service_for(module: str) -> BaseModuleService | None:

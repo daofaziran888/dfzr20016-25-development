@@ -15,6 +15,12 @@
       </div>
     </header>
 
+    <ReferralReceiptPanel
+      v-if="showReferralPanel"
+      :focus="focusKey"
+      :refresh-tick="panelTick"
+    />
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -75,7 +81,7 @@
         <h3>登记{{ meta.entity }}</h3>
         <label v-for="field in meta.fields" :key="field" class="create-field">
           <span>{{ field }}</span>
-          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="meta.fields.slice(0, 3).includes(field)" />
+          <input v-model="createValues[field]" :data-testid="`create-${field}`" :required="isRequiredField(field)" />
         </label>
         <div class="page-actions">
           <button class="btn" type="button" @click="showCreate = false">取消</button>
@@ -95,6 +101,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import {
   createEntry,
@@ -103,9 +110,11 @@ import {
   moduleMeta,
   runAction as applyAction,
 } from '@/api/backend-service'
+import ReferralReceiptPanel from '@/components/ReferralReceiptPanel.vue'
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
+const route = useRoute()
 const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
@@ -115,6 +124,22 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+/** 通用动作/登记成功后递增，让分拣转介回执面板同步刷新。 */
+const panelTick = ref(0)
+
+const showReferralPanel = computed(
+  () => props.moduleKey === 'inquiry' || props.moduleKey === 'referral',
+)
+/** 从首页「在工作台核对 Q801」之类链接带入的定位值。 */
+const focusKey = computed(() =>
+  String(route.query.focus ?? route.query.receipt ?? route.query.feedback ?? ''),
+)
+
+function isRequiredField(field: string): boolean {
+  return meta.requiredFields
+    ? meta.requiredFields.includes(field)
+    : meta.fields.slice(0, 3).includes(field)
+}
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -157,6 +182,7 @@ async function submitCreate() {
     const result = await createEntry(meta.key, createValues.value)
     if (!result.ok) throw new Error(result.message)
     showCreate.value = false
+    panelTick.value += 1
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登记失败'
@@ -170,6 +196,7 @@ async function runAction(action: string, row: EntryRow) {
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
+    panelTick.value += 1
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'

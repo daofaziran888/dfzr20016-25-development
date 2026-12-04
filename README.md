@@ -79,3 +79,20 @@ npm run dev
 ## 工作台使用
 
 分类器在本机用带标签的反馈样本构建 TF-IDF 向量，按余弦相似度寻找邻近样本。样本不足或类别分数接近时转人工复核，复核记录会进入后续预测。无需模型密钥。
+
+## 首页反馈与分拣转介回执
+
+首页反馈台是 `frontend/public/desk/index.html`（Vite dev 下访问 `http://127.0.0.1:5173/desk/index.html`，根路径 `/` 会自动跳转过去）：输入原话、预测机器主题、保存人工复核标签。
+
+在首页一条反馈上点击「转介到咨询登记」（`POST /api/triage/{feedback_id}/referral`）后：
+
+- 生成一张**分拣转介回执**（工作台运行期台账模块 `triage_referral`，前端「分拣转介回执」页与「咨询登记」页顶部的回执面板共用），把原话、机器主题、人工标签、反馈时间一并交给咨询登记；
+- 原反馈编号（如桌面 `#19`）以 `来源反馈id` 留作出处，回执与咨询记录都可回查 `/desk/index.html?feedback=19`；
+- 咨询登记生成**独立咨询编号**（`Q` 前缀序列，第一张为 `Q801`），首页刷新后在反馈条目上读到该接收号，工作台也能按 `Q801` 或 `?focus=Q801` 定位回执；
+- 同一原反馈按原回执重复转介是幂等的，只返回同一张回执、同一个咨询号；
+- 转介时只有机器建议（无人工标签）的回执进入「待复核」并自动生成人工复核任务，机器主题仅为建议，不等于坐席确认；
+- 首页在转介之后才保存的标签更正（如 `#19` 由「账户登录」改为「账户安全」）会经 `POST /api/triage/{id}/review` 自动同步，或由工作台 `POST /api/triage/referrals/{receipt_id}/sync` 拉取，作为**独立的待办理更正记录**追加到办理历史，不改写转介当时实际接收的主题快照；
+- 坐席在回执上「人工确认接待主题」（`POST /api/triage/referrals/{id}/confirm`）或在咨询登记执行「登记咨询」，都会在旧咨询的办理历史留下不可变的人工确认来历；后续同步的标签另立记录，不会被算作那次人工已经办过；
+- 坐席对更正执行「办理更正并采用」（`POST /api/triage/referrals/{id}/corrections/{event_id}/handle`，`decision=apply|ignore`）后，更正记录变为已办理并更新咨询当前主题；刷新 Q 编号咨询即可看到后来更正是否已由该咨询办理。
+
+回执查询与处理接口：`GET /api/triage/referrals`、`GET /api/triage/referrals/{id}`、`GET /api/triage/feedback/{feedback_id}/referral`；通用资源入口 `GET/POST /api/referral`、`POST /api/referral/{id}/actions`（动作「同步首页更正」）同样可用。

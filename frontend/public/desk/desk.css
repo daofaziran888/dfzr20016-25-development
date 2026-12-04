@@ -151,3 +151,87 @@ body {
   --accent: #574683;
   background: #f4f1f6;
 }
+
+/* ===== 分拣转介回执（首页 -> 咨询登记） ===== */
+.referral-panel {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f7f5fb;
+  padding: 14px 16px;
+}
+.referral-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.referral-panel-head strong {
+  font-size: 15px;
+}
+.referral-state-text {
+  font-size: 13px;
+  color: var(--muted);
+}
+.referral-state-text.is-done {
+  color: var(--accent);
+  font-weight: 700;
+}
+.referral-panel-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+.referral-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.referral-workbench-link,
+.referral-row-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 15px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.referral-workbench-link {
+  background: var(--accent);
+  color: #fff;
+}
+.referral-row-link {
+  background: #edf2ef;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  min-height: 38px;
+  padding: 7px 12px;
+}
+.referral-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.referral-no {
+  font-weight: 700;
+  color: var(--accent);
+  font-family:
+    "IBM Plex Mono",
+    ui-monospace,
+    monospace;
+  font-size: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px;
+}

@@ -27,6 +27,22 @@ class InquiryService(BaseModuleService):
             self._auto_predict(entry)
         return entry, missing
 
+    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+        """咨询登记动作落状态后，把与分拣转介回执相关的人工确认补进办理历史。"""
+        entry, message = super().run_action(entry_id, action)
+        if entry is not None and action == "登记咨询":
+            try:
+                from app.services.referral import ReferralService
+
+                ReferralService().record_inquiry_confirmation(
+                    entry_id,
+                    operator=str(entry.get("负责人") or "坐席"),
+                    action=action,
+                )
+            except Exception:  # noqa: BLE001 - 回执留痕失败不应回滚咨询动作
+                pass
+        return entry, message
+
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         return self._create_entry_core(values)
 

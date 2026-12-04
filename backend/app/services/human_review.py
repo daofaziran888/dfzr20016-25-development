@@ -25,6 +25,13 @@ class HumanReviewService(BaseModuleService):
             entry, msg = self._run_action_core(entry_id, action)
         if entry and action == "提交复核" and entry.get("人工判定") != entry.get("原预测分类"):
             self._feedback_to_label_training(entry)
+        if entry and action == "提交复核":
+            try:
+                from app.services.referral import ReferralService
+
+                ReferralService().record_review_confirmation(entry)
+            except Exception:  # noqa: BLE001 - 回执留痕失败不影响复核提交
+                pass
         return entry, msg
 
     def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
